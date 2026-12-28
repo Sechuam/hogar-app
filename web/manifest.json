@@ -1,11 +1,11 @@
 {
-    "name": "hogar_app",
-    "short_name": "hogar_app",
+    "name": "Hogar",
+    "short_name": "Hogar",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "Cliente móvil de Hogar: gastos comunes, tareas y liquidaciones",
+    "background_color": "#121410",
+    "theme_color": "#121410",
+    "description": "Gastos, tareas y cuentas claras en casa",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

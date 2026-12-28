@@ -18,6 +18,9 @@ abstract final class Money {
   /// Importe para el cuerpo de una petición: texto con 2 decimales (`"42.18"`).
   static String toJson(Decimal amount) => amount.toStringAsFixed(2);
 
+  /// Importe tal como lo escribiría el usuario (`42,50`), para rellenar un formulario.
+  static String toInput(Decimal amount) => amount.toStringAsFixed(2).replaceAll('.', ',');
+
   /// Lo que teclea el usuario: `12`, `12,5`, `12.50`. `null` si no es un importe positivo válido
   /// (máximo 17 cifras enteras y 2 decimales, como la API).
   static Decimal? parseInput(String text) {

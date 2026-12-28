@@ -29,7 +29,21 @@ dinero**: solo registra y calcula.
   deshacer si era puntual.
 - Apariencia: tema del sistema, claro u oscuro (menú de la cuenta); se guarda en el dispositivo.
 
-Fuera de esta versión: login con Google y edición de gastos ([A-005](docs/DECISIONS.md)).
+Cuenta: recuperar la contraseña y verificar el email por enlace, entrar con Google y Apple (si se
+configuran), y borrar la cuenta desde la propia app.
+
+### Google y Apple
+
+Sin configurar no se muestran. Los identificadores no son secretos y se pasan al compilar:
+
+| `--dart-define` | Valor |
+|---|---|
+| `GOOGLE_WEB_CLIENT_ID` | Client ID de tipo *web* (lo usan las tres plataformas) |
+| `GOOGLE_IOS_CLIENT_ID` | Client ID de tipo *iOS*; su versión invertida va además en `CFBundleURLTypes` de `Info.plist` |
+| `APPLE_CLIENT_ID` | Bundle ID de iOS, con la capacidad *Sign in with Apple* activada en Xcode |
+
+En Android hay que registrar además en Google Cloud un client ID *Android* con la huella SHA-1 de la clave
+de firma. La API debe aceptar los mismos identificadores (`GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS`).
 
 ## Arrancar
 
@@ -45,6 +59,8 @@ CORS_ALLOWED_ORIGINS=http://localhost:5000 docker compose up --build
 flutter pub get
 flutter run -d chrome --web-port 5000
 ```
+
+Para servir la versión compilada: `flutter build web && python3 tool/serve_web.py 5000`.
 
 Otra URL de API: `--dart-define=API_BASE_URL=https://api.ejemplo.test`. En el emulador de Android,
 `localhost` es el propio emulador: usa `--dart-define=API_BASE_URL=http://10.0.2.2:8080`.

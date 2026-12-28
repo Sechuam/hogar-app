@@ -5,6 +5,7 @@ import '../../../core/api/api_client.dart';
 import '../../../core/money/money.dart';
 import '../../../core/providers.dart';
 import '../../../core/ui/dates.dart';
+import '../../auth/session_controller.dart';
 
 /// Categorías del contrato, con su etiqueta en la UI.
 enum ExpenseCategory {
@@ -95,7 +96,7 @@ class Expense {
   ];
 }
 
-/// Datos de un gasto nuevo, tal como los valida el formulario.
+/// Datos de un gasto nuevo o editado, tal como los valida el formulario.
 class NewExpense {
   const NewExpense({
     required this.amount,
@@ -109,14 +110,16 @@ class NewExpense {
   final String description;
   final ExpenseCategory category;
   final DateTime date;
-  final String paidBy;
+
+  /// Al editar, `null` conserva a quien pagó (p. ej. alguien que ya no está en el hogar).
+  final String? paidBy;
 
   Json toJson() => {
     'amount': Money.toJson(amount),
     'description': description.trim(),
     'category': category.api,
     'date': Dates.toApi(date),
-    'paidBy': paidBy,
+    'paidBy': ?paidBy,
   };
 }
 
@@ -149,6 +152,14 @@ class ExpensesRepository {
   Future<Expense> create(String householdId, NewExpense expense) async =>
       Expense.fromJson(await _api.post('/api/households/$householdId/expenses', body: expense.toJson()) as Json);
 
+  Future<Expense> get(String householdId, String expenseId) async =>
+      Expense.fromJson(await _api.get('/api/households/$householdId/expenses/$expenseId') as Json);
+
+  /// La API recalcula el reparto solo si cambian el importe, la fecha o quién pagó.
+  Future<Expense> update(String householdId, String expenseId, NewExpense expense) async => Expense.fromJson(
+    await _api.put('/api/households/$householdId/expenses/$expenseId', body: expense.toJson()) as Json,
+  );
+
   Future<void> delete(String householdId, String expenseId) =>
       _api.delete('/api/households/$householdId/expenses/$expenseId');
 }
@@ -158,6 +169,12 @@ final expensesRepositoryProvider = Provider<ExpensesRepository>(
 );
 
 /// Primera página de gastos de un hogar; "cargar más" pide las siguientes desde la pantalla.
-final expensesProvider = FutureProvider.family<ExpensePage, String>(
-  (ref, householdId) => ref.watch(expensesRepositoryProvider).list(householdId),
+final expensesProvider = FutureProvider.autoDispose.family<ExpensePage, String>((ref, householdId) {
+  ref.cacheForSession();
+  return ref.watch(expensesRepositoryProvider).list(householdId);
+});
+
+/// Un gasto concreto (hogar, gasto), para editarlo. Se pide siempre de nuevo: otro miembro pudo cambiarlo.
+final expenseProvider = FutureProvider.autoDispose.family<Expense, (String, String)>(
+  (ref, key) => ref.watch(expensesRepositoryProvider).get(key.$1, key.$2),
 );

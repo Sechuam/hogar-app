@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/providers.dart';
 import '../../../core/ui/dates.dart';
+import '../../auth/session_controller.dart';
 
 class Household {
   const Household({
@@ -142,16 +143,22 @@ final householdsRepositoryProvider = Provider<HouseholdsRepository>(
   (ref) => HouseholdsRepository(ref.watch(apiClientProvider)),
 );
 
-final myHouseholdsProvider = FutureProvider<List<Household>>((ref) => ref.watch(householdsRepositoryProvider).mine());
+final myHouseholdsProvider = FutureProvider.autoDispose<List<Household>>((ref) {
+  ref.cacheForSession();
+  return ref.watch(householdsRepositoryProvider).mine();
+});
 
-final householdProvider = FutureProvider.family<Household, String>(
-  (ref, id) => ref.watch(householdsRepositoryProvider).get(id),
-);
+final householdProvider = FutureProvider.autoDispose.family<Household, String>((ref, id) {
+  ref.cacheForSession();
+  return ref.watch(householdsRepositoryProvider).get(id);
+});
 
-final membersProvider = FutureProvider.family<List<Member>, String>(
-  (ref, householdId) => ref.watch(householdsRepositoryProvider).members(householdId),
-);
+final membersProvider = FutureProvider.autoDispose.family<List<Member>, String>((ref, householdId) {
+  ref.cacheForSession();
+  return ref.watch(householdsRepositoryProvider).members(householdId);
+});
 
-final planProvider = FutureProvider.family<PlanInfo, String>(
-  (ref, householdId) => ref.watch(householdsRepositoryProvider).plan(householdId),
-);
+final planProvider = FutureProvider.autoDispose.family<PlanInfo, String>((ref, householdId) {
+  ref.cacheForSession();
+  return ref.watch(householdsRepositoryProvider).plan(householdId);
+});

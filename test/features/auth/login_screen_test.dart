@@ -25,6 +25,8 @@ void main() {
   testWidgets('valida los campos antes de llamar a la API', (tester) async {
     await pumpLogin(tester);
 
+    await tester.ensureVisible(find.byKey(const Key('submit')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('submit')));
     await tester.pumpAndSettle();
 
@@ -35,11 +37,14 @@ void main() {
 
   testWidgets('el registro exige nombre y contraseña de 8 caracteres', (tester) async {
     await pumpLogin(tester);
+    await tester.ensureVisible(find.text('Crear una cuenta nueva'));
     await tester.tap(find.text('Crear una cuenta nueva'));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byKey(const Key('email')), 'ana@hogar.test');
     await tester.enterText(find.byKey(const Key('password')), 'corta');
+    await tester.ensureVisible(find.byKey(const Key('submit')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('submit')));
     await tester.pumpAndSettle();
 
@@ -64,12 +69,15 @@ void main() {
       ),
     );
     await pumpLogin(tester);
+    await tester.ensureVisible(find.text('Crear una cuenta nueva'));
     await tester.tap(find.text('Crear una cuenta nueva'));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byKey(const Key('name')), 'Ana');
     await tester.enterText(find.byKey(const Key('email')), 'ana@hogar.test');
     await tester.enterText(find.byKey(const Key('password')), 'contraseña-larga');
+    await tester.ensureVisible(find.byKey(const Key('submit')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('submit')));
     await tester.pumpAndSettle();
 
@@ -91,6 +99,8 @@ void main() {
 
     await tester.enterText(find.byKey(const Key('email')), ' ana@hogar.test ');
     await tester.enterText(find.byKey(const Key('password')), 'mala');
+    await tester.ensureVisible(find.byKey(const Key('submit')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('submit')));
     await tester.pumpAndSettle();
 

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/providers.dart';
 import '../../../core/ui/dates.dart';
+import '../../auth/session_controller.dart';
 
 enum Recurrence {
   none('NONE', 'Una vez'),
@@ -93,6 +94,7 @@ class TasksRepository {
 
 final tasksRepositoryProvider = Provider<TasksRepository>((ref) => TasksRepository(ref.watch(apiClientProvider)));
 
-final pendingTasksProvider = FutureProvider.family<List<HouseTask>, String>(
-  (ref, householdId) => ref.watch(tasksRepositoryProvider).pending(householdId),
-);
+final pendingTasksProvider = FutureProvider.autoDispose.family<List<HouseTask>, String>((ref, householdId) {
+  ref.cacheForSession();
+  return ref.watch(tasksRepositoryProvider).pending(householdId);
+});

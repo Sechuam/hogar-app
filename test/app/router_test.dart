@@ -26,6 +26,21 @@ void main() {
     });
   });
 
+  test('los enlaces de los emails se abren con sesión, sin ella y mientras se recupera', () {
+    for (final session in [loading, loggedOut, loggedIn]) {
+      for (final link in ['/reset-password?token=abc', '/verify-email?token=abc', '/forgot-password']) {
+        expect(go(session, link), isNull, reason: '$link con $session');
+      }
+    }
+  });
+
+  test('al salir desde la cuenta no se recuerda la ruta; al recargarla con sesión, sí', () {
+    expect(go(loggedOut, '/account/delete'), '/login');
+    expect(go(loggedOut, '/splash?from=%2Faccount'), '/login');
+    expect(go(loggedOut, '/login?from=%2Faccount'), '/login');
+    expect(go(loggedIn, go(loading, '/account')!), '/account');
+  });
+
   group('con sesión', () {
     test('desde splash o login vuelve a la ruta pedida o al inicio', () {
       expect(go(loggedIn, '/splash?from=%2Fhouseholds%2Fh1'), '/households/h1');

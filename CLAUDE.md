@@ -35,7 +35,7 @@ lib/
     └── presentation/     # pantallas y widgets; solo hablan con providers/repositorios
 ```
 
-Features: `auth` (repositorio y `SessionController`), `households` (hogares, miembros, invitaciones, plan), `expenses`, `balances`
+Features: `auth` (repositorio, `SessionController`, `ExternalAuth` y las pantallas de acceso y cuenta), `households` (hogares, miembros, invitaciones, plan), `expenses`, `balances`
 (balances y liquidaciones), `tasks`.
 
 ### Reglas
@@ -48,6 +48,7 @@ Features: `auth` (repositorio y `SessionController`), `households` (hogares, mie
   muestra el `detail` del servidor (ya está en español) y los `errors[]` por campo en el formulario.
 - 401 → un único refresh compartido entre peticiones concurrentes (el refresh token rota y reusar uno
   viejo revoca la sesión) y reintento una vez; si el refresh falla, se cierra la sesión.
+- Un `FutureProvider` con datos del usuario es `autoDispose` y llama a `ref.cacheForSession()` (A-013).
 - Textos de la UI en español; código e identificadores en inglés.
 
 ## Comandos

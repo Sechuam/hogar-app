@@ -5,6 +5,7 @@ import '../../../core/api/api_client.dart';
 import '../../../core/money/money.dart';
 import '../../../core/providers.dart';
 import '../../../core/ui/dates.dart';
+import '../../auth/session_controller.dart';
 
 class MemberBalance {
   const MemberBalance({required this.userId, required this.active, required this.balance});
@@ -81,10 +82,12 @@ final balancesRepositoryProvider = Provider<BalancesRepository>(
   (ref) => BalancesRepository(ref.watch(apiClientProvider)),
 );
 
-final balancesProvider = FutureProvider.family<Balances, String>(
-  (ref, householdId) => ref.watch(balancesRepositoryProvider).balances(householdId),
-);
+final balancesProvider = FutureProvider.autoDispose.family<Balances, String>((ref, householdId) {
+  ref.cacheForSession();
+  return ref.watch(balancesRepositoryProvider).balances(householdId);
+});
 
-final suggestedTransfersProvider = FutureProvider.family<List<Transfer>, String>(
-  (ref, householdId) => ref.watch(balancesRepositoryProvider).suggested(householdId),
-);
+final suggestedTransfersProvider = FutureProvider.autoDispose.family<List<Transfer>, String>((ref, householdId) {
+  ref.cacheForSession();
+  return ref.watch(balancesRepositoryProvider).suggested(householdId);
+});

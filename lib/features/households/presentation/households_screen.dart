@@ -3,9 +3,9 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/ui/async_view.dart';
-import '../../../core/ui/theme_mode.dart';
 import '../../../core/ui/motion.dart';
 import '../../../core/ui/widgets.dart';
+import '../../auth/presentation/verify_email_card.dart';
 import '../../auth/session_controller.dart';
 import '../data/households_repository.dart';
 
@@ -30,7 +30,7 @@ class HouseholdsScreen extends ConsumerWidget {
             tooltip: 'Cuenta',
             icon: user == null ? null : MemberAvatar(id: user.id, name: user.displayName, radius: 16),
             onSelected: (value) => switch (value) {
-              'theme' => showThemeModePicker(context),
+              'account' => context.go('/account'),
               _ => ref.read(sessionProvider.notifier).logout(),
             },
             itemBuilder: (context) => [
@@ -44,11 +44,11 @@ class HouseholdsScreen extends ConsumerWidget {
               ),
               const PopupMenuDivider(),
               const PopupMenuItem(
-                value: 'theme',
+                value: 'account',
                 child: ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.contrast),
-                  title: Text('Apariencia'),
+                  leading: Icon(Icons.manage_accounts_outlined),
+                  title: Text('Mi cuenta'),
                 ),
               ),
               const PopupMenuItem(
@@ -86,6 +86,7 @@ class HouseholdsScreen extends ConsumerWidget {
                       style: Theme.of(context).textTheme.headlineSmall,
                     ),
                   ),
+                const VerifyEmailCard(),
                 if (list.isEmpty)
                   EmptyState(
                     icon: Icons.house_outlined,
