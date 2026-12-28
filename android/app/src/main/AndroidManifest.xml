@@ -1,6 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Flutter solo lo añade en debug: sin él, la versión de tienda no tendría red. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="hogar_app"
+        android:label="Hogar"
+        android:allowBackup="false"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

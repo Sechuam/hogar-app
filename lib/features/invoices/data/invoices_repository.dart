@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/providers.dart';
+import '../../auth/session_controller.dart';
 
 /// Metadatos de la factura de un gasto (el contenido se descarga aparte).
 class Invoice {
@@ -100,6 +101,7 @@ final invoicesRepositoryProvider = Provider<InvoicesRepository>(
 );
 
 /// Factura de un gasto, por `(householdId, expenseId)`; `null` si no tiene.
-final invoiceProvider = FutureProvider.family<Invoice?, (String, String)>(
-  (ref, key) => ref.watch(invoicesRepositoryProvider).metadata(key.$1, key.$2),
-);
+final invoiceProvider = FutureProvider.autoDispose.family<Invoice?, (String, String)>((ref, key) {
+  ref.cacheForSession();
+  return ref.watch(invoicesRepositoryProvider).metadata(key.$1, key.$2);
+});

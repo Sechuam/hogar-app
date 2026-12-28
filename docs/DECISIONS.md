@@ -95,3 +95,40 @@ periódica completada vuelve con el mismo id y la fecha siguiente). Los botones 
 Completar una tarea puntual ofrece "Deshacer" (`/reopen`); una periódica no, porque ya ha generado la
 siguiente. **Consecuencia:** el aspecto sigue dependiendo solo de `core/ui`; los gráficos son
 decorativos y los importes exactos se muestran siempre en texto.
+
+## A-012 · Rutas web sin `#` y enlaces de los emails — Aceptada
+**Contexto:** los emails de la API enlazan a `<app>/reset-password?token=…` y `<app>/verify-email?token=…`.
+Con la estrategia por defecto de Flutter (`/#/ruta`) esos enlaces abrirían la portada.
+**Decisión:** rutas reales (`usePathUrlStrategy`). Las tres pantallas de esos flujos (`openRoutes`) se abren con
+y sin sesión: el enlace puede abrirse en otro dispositivo. **Consecuencias:** el hosting debe devolver
+`index.html` en cualquier ruta que no sea un fichero (en local, `tool/serve_web.py`). En móvil el enlace abre la
+web, que basta para completar el flujo; que abra la app (App Links y Universal Links) necesita el dominio
+definitivo. Al salir desde `/account` no se guarda la ruta en `from`: quien entrase después acabaría en "Borrar
+mi cuenta".
+
+## A-013 · Los datos en memoria se descartan al cambiar de usuario — Aceptada
+**Contexto:** los `FutureProvider` conservaban sus datos hasta cerrar la app: al salir y entrar con otra cuenta
+se veían los hogares de la anterior.
+**Decisión:** providers `autoDispose` que se mantienen vivos con `cacheForSession()`, que los apunta en un
+registro que `SessionController` vacía cuando cambia el usuario. **Alternativas:** escuchar la sesión desde cada
+provider (no funciona: Riverpod pausa los de las pantallas tapadas por otra); invalidarlos (conservan el valor
+anterior mientras recargan, y se vería un instante); recrear el `ProviderScope` (pierde el router y los avisos).
+
+## A-014 · Google y Apple con sus SDK, detrás de una interfaz — Aceptada
+**Contexto:** la API valida ID tokens; obtenerlos depende de la plataforma.
+**Decisión:** `ExternalAuth` envuelve `google_sign_in` y `sign_in_with_apple`; los tests la sustituyen. Un
+proveedor sin configurar por `--dart-define` no se ofrece. En web, Google obliga a usar su propio botón, así que
+el token llega por un `Stream`. A Apple se le envía el SHA-256 de un nonce aleatorio y a la API el original. Al
+borrar una cuenta con Apple se pide una autorización nueva, que la API usa para retirar el permiso.
+**Apple solo en iOS**, donde es obligatorio y nativo: en Android y web necesitaría una redirección propia y
+cargar un script de Apple. Quien se registró con Apple puede crear una contraseña desde "¿Has olvidado tu
+contraseña?" y entrar con su email en cualquier sitio, también si usa "Ocultar mi correo".
+
+## A-015 · Editar tareas y pagos sin perder datos — Aceptada
+**Contexto:** la API reemplaza la tarea entera al editarla y no permite editar pagos.
+**Decisión:** la misma hoja sirve para crear y editar una tarea, y reenvía siempre notas y turnos: lo que no se
+envía se borra. Quien ya no está en el hogar se cae de los turnos, porque la API no lo admite. Pulsar una tarea la
+abre y solo el círculo la completa; antes la completaba cualquier toque, y no había dónde editarla. Un pago
+equivocado se anula y se apunta de nuevo, que es lo que permite la API: deja claro que cambian los saldos.
+Las acciones que el usuario no puede hacer (según su rol y quién creó cada cosa) no se muestran, pero quien
+decide es siempre la API.

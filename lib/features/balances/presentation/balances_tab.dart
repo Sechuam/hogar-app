@@ -1,5 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/money/money.dart';
@@ -81,7 +82,15 @@ class BalancesTab extends ConsumerWidget {
                     ),
                   ),
                 ),
-                const SectionHeader('Pagos sugeridos'),
+                SectionHeader(
+                  'Pagos sugeridos',
+                  trailing: TextButton.icon(
+                    key: const Key('settlements'),
+                    onPressed: () => context.go('/households/$householdId/settlements'),
+                    icon: const Icon(Icons.history, size: 18),
+                    label: const Text('Pagos hechos'),
+                  ),
+                ),
                 if (b.settled)
                   const EmptyState(icon: Icons.verified_outlined, message: 'Todo está saldado.')
                 else
@@ -148,9 +157,7 @@ class BalancesTab extends ConsumerWidget {
     }
     try {
       await ref.read(balancesRepositoryProvider).settle(householdId, transfer, Dates.today());
-      ref
-        ..invalidate(balancesProvider(householdId))
-        ..invalidate(suggestedTransfersProvider(householdId));
+      invalidateBalances(ref, householdId);
       if (context.mounted) {
         showMessage(context, 'Pago registrado: $from → $to, $amount');
       }

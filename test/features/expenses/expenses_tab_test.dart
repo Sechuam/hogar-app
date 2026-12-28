@@ -138,6 +138,42 @@ void main() {
     expect(iconIn('Compra'), findsOneWidget);
   });
 
+  testWidgets('la ficha ofrece editar a quien pagó o registró el gasto, y a nadie más', (tester) async {
+    api.on(
+      'GET /api/households/$h',
+      (_) => const FakeResponse(200, {
+        'id': h,
+        'name': 'Piso',
+        'splitPolicy': 'EQUAL',
+        'plan': 'PREMIUM',
+        'currency': 'EUR',
+        'myRole': 'MEMBER',
+        'memberCount': 2,
+      }),
+    );
+    api.on(
+      'GET /api/households/$h/expenses',
+      (_) => FakeResponse(200, {
+        'content': [
+          expense('e2', 'Mío'),
+          {...expense('e3', 'De Luis'), 'paidBy': 'luis', 'createdBy': 'luis'},
+        ],
+        'page': 0,
+        'totalPages': 1,
+      }),
+    );
+    await pumpTab(tester);
+
+    await tester.tap(find.text('Mío'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('editExpense')), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('De Luis'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('editExpense')), findsNothing);
+  });
+
   testWidgets('el resumen del mes reparte el total por categorías, de mayor a menor', (tester) async {
     api.on(
       'GET /api/households/$h/expenses',

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/providers.dart';
 import '../../../core/ui/dates.dart';
+import '../../auth/session_controller.dart';
 
 class Household {
   const Household({
@@ -56,16 +57,40 @@ class Member {
   final String displayName;
   final String email;
   final String role;
+
+  bool get isOwner => role == 'OWNER';
 }
 
 class Invitation {
-  const Invitation({required this.code, required this.expiresAt});
+  const Invitation({
+    required this.id,
+    required this.code,
+    required this.expiresAt,
+    this.uses = 0,
+    this.maxUses,
+    this.revoked = false,
+  });
 
-  factory Invitation.fromJson(Json json) =>
-      Invitation(code: json['code'] as String, expiresAt: DateTime.parse(json['expiresAt'] as String).toLocal());
+  factory Invitation.fromJson(Json json) => Invitation(
+    id: json['id'] as String,
+    code: json['code'] as String,
+    expiresAt: DateTime.parse(json['expiresAt'] as String).toLocal(),
+    uses: json['uses'] as int? ?? 0,
+    maxUses: json['maxUses'] as int?,
+    revoked: json['revoked'] as bool? ?? false,
+  );
 
+  final String id;
   final String code;
   final DateTime expiresAt;
+  final int uses;
+
+  /// `null` = sin límite de usos.
+  final int? maxUses;
+  final bool revoked;
+
+  /// Si todavía sirve para unirse.
+  bool isUsable(DateTime now) => !revoked && now.isBefore(expiresAt) && (maxUses == null || uses < maxUses!);
 }
 
 /// Plan del hogar con sus límites (`null` = sin límite) y el uso actual.
@@ -128,6 +153,26 @@ class HouseholdsRepository {
   Future<Invitation> invite(String householdId) async =>
       Invitation.fromJson(await _api.post('/api/households/$householdId/invitations', body: const {}) as Json);
 
+  /// Las que aún sirven para unirse (solo OWNER).
+  Future<List<Invitation>> usableInvitations(String householdId) async {
+    final json = await _api.get('/api/households/$householdId/invitations') as List;
+    final now = DateTime.now();
+    return json.map((i) => Invitation.fromJson(i as Json)).where((i) => i.isUsable(now)).toList();
+  }
+
+  Future<void> revokeInvitation(String householdId, String invitationId) =>
+      _api.delete('/api/households/$householdId/invitations/$invitationId');
+
+  /// Da o quita el papel de propietario (solo OWNER). La API no deja el hogar sin ninguno.
+  Future<void> changeRole(String householdId, String userId, {required bool owner}) =>
+      _api.patch('/api/households/$householdId/members/$userId', body: {'role': owner ? 'OWNER' : 'MEMBER'});
+
+  Future<void> removeMember(String householdId, String userId) =>
+      _api.delete('/api/households/$householdId/members/$userId');
+
+  Future<Household> rename(String householdId, String name) async =>
+      Household.fromJson(await _api.patch('/api/households/$householdId', body: {'name': name}) as Json);
+
   Future<PlanInfo> plan(String householdId) async =>
       PlanInfo.fromJson(await _api.get('/api/households/$householdId/plan') as Json);
 
@@ -142,16 +187,27 @@ final householdsRepositoryProvider = Provider<HouseholdsRepository>(
   (ref) => HouseholdsRepository(ref.watch(apiClientProvider)),
 );
 
-final myHouseholdsProvider = FutureProvider<List<Household>>((ref) => ref.watch(householdsRepositoryProvider).mine());
+final myHouseholdsProvider = FutureProvider.autoDispose<List<Household>>((ref) {
+  ref.cacheForSession();
+  return ref.watch(householdsRepositoryProvider).mine();
+});
 
-final householdProvider = FutureProvider.family<Household, String>(
-  (ref, id) => ref.watch(householdsRepositoryProvider).get(id),
-);
+final householdProvider = FutureProvider.autoDispose.family<Household, String>((ref, id) {
+  ref.cacheForSession();
+  return ref.watch(householdsRepositoryProvider).get(id);
+});
 
-final membersProvider = FutureProvider.family<List<Member>, String>(
-  (ref, householdId) => ref.watch(householdsRepositoryProvider).members(householdId),
-);
+final membersProvider = FutureProvider.autoDispose.family<List<Member>, String>((ref, householdId) {
+  ref.cacheForSession();
+  return ref.watch(householdsRepositoryProvider).members(householdId);
+});
 
-final planProvider = FutureProvider.family<PlanInfo, String>(
-  (ref, householdId) => ref.watch(householdsRepositoryProvider).plan(householdId),
-);
+final planProvider = FutureProvider.autoDispose.family<PlanInfo, String>((ref, householdId) {
+  ref.cacheForSession();
+  return ref.watch(householdsRepositoryProvider).plan(householdId);
+});
+
+final invitationsProvider = FutureProvider.autoDispose.family<List<Invitation>, String>((ref, householdId) {
+  ref.cacheForSession();
+  return ref.watch(householdsRepositoryProvider).usableInvitations(householdId);
+});

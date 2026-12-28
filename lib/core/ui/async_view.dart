@@ -112,6 +112,85 @@ class EmptyState extends StatelessWidget {
   }
 }
 
+/// Diálogo con un campo de texto; devuelve el texto (sin espacios a los lados) o `null`.
+Future<String?> askText(
+  BuildContext context, {
+  required String title,
+  required String label,
+  required String action,
+  String initial = '',
+  int? maxLength,
+  bool upperCase = false,
+}) => showDialog<String>(
+  context: context,
+  builder: (context) => _TextPrompt(
+    title: title,
+    label: label,
+    action: action,
+    initial: initial,
+    maxLength: maxLength,
+    upperCase: upperCase,
+  ),
+);
+
+class _TextPrompt extends StatefulWidget {
+  const _TextPrompt({
+    required this.title,
+    required this.label,
+    required this.action,
+    required this.initial,
+    required this.maxLength,
+    required this.upperCase,
+  });
+
+  final String title;
+  final String label;
+  final String action;
+  final String initial;
+  final int? maxLength;
+  final bool upperCase;
+
+  @override
+  State<_TextPrompt> createState() => _TextPromptState();
+}
+
+class _TextPromptState extends State<_TextPrompt> {
+  late final _controller = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final text = _controller.text.trim();
+    if (text.isNotEmpty) {
+      Navigator.pop(context, text);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
+      content: TextField(
+        key: const Key('prompt'),
+        controller: _controller,
+        autofocus: true,
+        maxLength: widget.maxLength,
+        decoration: InputDecoration(labelText: widget.label, counterText: ''),
+        textCapitalization: widget.upperCase ? TextCapitalization.characters : TextCapitalization.sentences,
+        onSubmitted: (_) => _submit(),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
+        FilledButton(onPressed: _submit, child: Text(widget.action)),
+      ],
+    );
+  }
+}
+
 /// Pide confirmación; `true` si el usuario acepta.
 Future<bool> confirm(
   BuildContext context, {

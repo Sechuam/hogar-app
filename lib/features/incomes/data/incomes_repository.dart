@@ -136,12 +136,14 @@ class IncomesRepository {
 final incomesRepositoryProvider = Provider<IncomesRepository>((ref) => IncomesRepository(ref.watch(apiClientProvider)));
 
 /// Resumen de un mes: `(householdId, primer día del mes)`.
-final incomeSummaryProvider = FutureProvider.family<IncomeSummary, (String, DateTime)>(
-  (ref, key) => ref.watch(incomesRepositoryProvider).summary(key.$1, key.$2),
-);
+final incomeSummaryProvider = FutureProvider.autoDispose.family<IncomeSummary, (String, DateTime)>((ref, key) {
+  ref.cacheForSession();
+  return ref.watch(incomesRepositoryProvider).summary(key.$1, key.$2);
+});
 
 /// Ingresos propios del usuario con sesión en un hogar (los de los demás solo se ven en el resumen).
-final myIncomesProvider = FutureProvider.family<List<Income>, String>((ref, householdId) async {
+final myIncomesProvider = FutureProvider.autoDispose.family<List<Income>, String>((ref, householdId) async {
+  ref.cacheForSession();
   final me = await ref.watch(sessionProvider.future);
   return me == null ? const [] : ref.watch(incomesRepositoryProvider).ofUser(householdId, me.id);
 });

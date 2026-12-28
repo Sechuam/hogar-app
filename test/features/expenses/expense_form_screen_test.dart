@@ -26,9 +26,9 @@ void main() {
     'warnings': warnings,
   };
 
-  Future<void> pumpForm(WidgetTester tester) async {
+  Future<void> pumpForm(WidgetTester tester, {String path = 'new'}) async {
     final router = GoRouter(
-      initialLocation: '/households/$h/expenses/new',
+      initialLocation: '/households/$h/expenses/$path',
       routes: [
         GoRoute(
           path: '/households/:id',
@@ -37,6 +37,11 @@ void main() {
             GoRoute(
               path: 'expenses/new',
               builder: (context, state) => ExpenseFormScreen(householdId: h),
+            ),
+            GoRoute(
+              path: 'expenses/:expenseId/edit',
+              builder: (context, state) =>
+                  ExpenseEditScreen(householdId: h, expenseId: state.pathParameters['expenseId']!),
             ),
           ],
         ),
@@ -148,5 +153,83 @@ void main() {
     await tester.scrollUntilVisible(find.text('no puede ser futura'), 200, scrollable: find.byType(Scrollable).first);
     expect(find.text('no puede ser futura'), findsOneWidget);
     expect(find.text('pantalla del hogar'), findsNothing);
+  });
+
+  group('editar', () {
+    Map<String, Object?> stored({String paidBy = 'luis'}) => created({
+      'amount': 42.5,
+      'description': 'Compra',
+      'category': 'GROCERIES',
+      'date': '2026-03-10',
+      'paidBy': paidBy,
+    });
+
+    testWidgets('rellena el formulario y no toca el pagador ni avisa si solo cambia la descripción', (tester) async {
+      api
+        ..on('GET /api/households/$h/expenses/e1', (_) => FakeResponse(200, stored()))
+        ..on('PUT /api/households/$h/expenses/e1', (_) => FakeResponse(200, stored()));
+      await pumpForm(tester, path: 'e1/edit');
+
+      expect(find.text('Editar gasto'), findsOneWidget);
+      expect(find.text('42,50'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('description')), 'Compra grande');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('splitWillChange')), findsNothing);
+      await tester.tap(find.byKey(const Key('save')));
+      await tester.pumpAndSettle();
+
+      expect(api.sent('PUT /api/households/$h/expenses/e1').single.data, {
+        'amount': '42.50',
+        'description': 'Compra grande',
+        'category': 'GROCERIES',
+        'date': '2026-03-10',
+      });
+      expect(api.sent('POST /api/households/$h/expenses'), isEmpty);
+      expect(find.text('pantalla del hogar'), findsOneWidget);
+    });
+
+    testWidgets('avisa de que el reparto se recalcula al cambiar el importe o el pagador', (tester) async {
+      api
+        ..on('GET /api/households/$h/expenses/e1', (_) => FakeResponse(200, stored()))
+        ..on('PUT /api/households/$h/expenses/e1', (_) => FakeResponse(200, stored(paidBy: 'ana')));
+      await pumpForm(tester, path: 'e1/edit');
+
+      await tester.enterText(find.byKey(const Key('amount')), '50');
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('splitWillChange')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(find.text('Ana (yo)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ana (yo)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('save')));
+      await tester.pumpAndSettle();
+
+      final sent = api.sent('PUT /api/households/$h/expenses/e1').single.data as Map;
+      expect(sent['amount'], '50.00');
+      expect(sent['paidBy'], 'ana');
+    });
+
+    testWidgets('si quien pagó ya no está en el hogar, se conserva', (tester) async {
+      api
+        ..on('GET /api/households/$h/expenses/e1', (_) => FakeResponse(200, stored(paidBy: 'eva')))
+        ..on('PUT /api/households/$h/expenses/e1', (_) => FakeResponse(200, stored(paidBy: 'eva')));
+      await pumpForm(tester, path: 'e1/edit');
+
+      expect(find.text('Ex-miembro'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('save')));
+      await tester.pumpAndSettle();
+
+      expect((api.sent('PUT /api/households/$h/expenses/e1').single.data as Map).containsKey('paidBy'), isFalse);
+    });
+
+    testWidgets('un gasto que ya no existe muestra el error con opción de reintentar', (tester) async {
+      await pumpForm(tester, path: 'e9/edit');
+
+      expect(find.text('Reintentar'), findsOneWidget);
+    });
   });
 }

@@ -198,8 +198,9 @@ class _ExpensesTabState extends ConsumerState<ExpensesTab> {
   Future<void> _details(Expense expense, List<Member> members) async {
     final household = ref.read(householdProvider(_id)).value;
     final me = ref.read(sessionProvider).value?.id;
-    final canDelete = me == expense.paidBy || me == expense.createdBy || (household?.isOwner ?? false);
-    final delete = await showModalBottomSheet<bool>(
+    // Misma regla en la API para editar y borrar.
+    final canEdit = me == expense.paidBy || me == expense.createdBy || (household?.isOwner ?? false);
+    final action = await showModalBottomSheet<_ExpenseAction>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
@@ -207,12 +208,16 @@ class _ExpensesTabState extends ConsumerState<ExpensesTab> {
         householdId: _id,
         expense: expense,
         members: members,
-        canDelete: canDelete,
+        canEdit: canEdit,
         // El icono de la lista refleja la factura al momento.
         onInvoiceChanged: () => ref.invalidate(expensesProvider(_id)),
       ),
     );
-    if (delete != true || !mounted) {
+    if (action == null || !mounted) {
+      return;
+    }
+    if (action == _ExpenseAction.edit) {
+      context.go('/households/$_id/expenses/${expense.id}/edit');
       return;
     }
     final ok = await confirm(
@@ -237,6 +242,8 @@ class _ExpensesTabState extends ConsumerState<ExpensesTab> {
     }
   }
 }
+
+enum _ExpenseAction { edit, delete }
 
 IconData categoryIcon(ExpenseCategory category) => switch (category) {
   ExpenseCategory.rent => Icons.key_outlined,
@@ -424,7 +431,7 @@ class _ExpenseDetails extends StatelessWidget {
     required this.householdId,
     required this.expense,
     required this.members,
-    required this.canDelete,
+    required this.canEdit,
     required this.onInvoiceChanged,
   });
 
@@ -432,7 +439,7 @@ class _ExpenseDetails extends StatelessWidget {
   final VoidCallback onInvoiceChanged;
   final Expense expense;
   final List<Member> members;
-  final bool canDelete;
+  final bool canEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -517,18 +524,26 @@ class _ExpenseDetails extends StatelessWidget {
                   ],
                 ),
               ),
-            // Quien puede borrar el gasto es quien puede tocar su factura (misma regla en la API).
+            // Quien puede editar el gasto es quien puede tocar su factura (misma regla en la API).
             InvoiceSection(
               householdId: householdId,
               expenseId: expense.id,
-              canEdit: canDelete,
+              canEdit: canEdit,
               onChanged: onInvoiceChanged,
             ),
-            if (canDelete) ...[
+            if (canEdit) ...[
               const SizedBox(height: 20),
+              FilledButton.tonalIcon(
+                key: const Key('editExpense'),
+                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                onPressed: () => Navigator.pop(context, _ExpenseAction.edit),
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('Editar gasto'),
+              ),
+              const SizedBox(height: 8),
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(foregroundColor: scheme.error, minimumSize: const Size.fromHeight(48)),
-                onPressed: () => Navigator.pop(context, true),
+                onPressed: () => Navigator.pop(context, _ExpenseAction.delete),
                 icon: const Icon(Icons.delete_outline),
                 label: const Text('Borrar gasto'),
               ),

@@ -13,11 +13,35 @@ import '../../households/data/households_repository.dart';
 import '../data/expenses_repository.dart';
 import 'expenses_tab.dart';
 
-/// Alta de un gasto. El reparto lo calcula la API con la política del hogar.
-class ExpenseFormScreen extends ConsumerStatefulWidget {
-  const ExpenseFormScreen({super.key, required this.householdId});
+/// Edición de un gasto: lo pide a la API (también al recargar la página en web) y abre el formulario.
+class ExpenseEditScreen extends ConsumerWidget {
+  const ExpenseEditScreen({super.key, required this.householdId, required this.expenseId});
 
   final String householdId;
+  final String expenseId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final expense = ref.watch(expenseProvider((householdId, expenseId)));
+    return expense.hasValue
+        ? ExpenseFormScreen(householdId: householdId, expense: expense.requireValue)
+        : Scaffold(
+            appBar: AppBar(title: const Text('Editar gasto')),
+            body: AsyncView(
+              value: expense,
+              onRetry: () => ref.invalidate(expenseProvider((householdId, expenseId))),
+              data: (_) => const SizedBox.shrink(),
+            ),
+          );
+  }
+}
+
+/// Alta de un gasto o, con [expense], su edición. El reparto lo calcula la API con la política del hogar.
+class ExpenseFormScreen extends ConsumerStatefulWidget {
+  const ExpenseFormScreen({super.key, required this.householdId, this.expense});
+
+  final String householdId;
+  final Expense? expense;
 
   @override
   ConsumerState<ExpenseFormScreen> createState() => _ExpenseFormScreenState();
@@ -25,15 +49,24 @@ class ExpenseFormScreen extends ConsumerStatefulWidget {
 
 class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
   final _form = GlobalKey<FormState>();
-  final _amount = TextEditingController();
-  final _description = TextEditingController();
-  ExpenseCategory _category = ExpenseCategory.groceries;
-  DateTime _date = Dates.today();
-  String? _paidBy;
+  late final _amount = TextEditingController(text: _original == null ? null : Money.toInput(_original!.amount));
+  late final _description = TextEditingController(text: _original?.description);
+  late ExpenseCategory _category = _original?.category ?? ExpenseCategory.groceries;
+  late DateTime _date = _original?.date ?? Dates.today();
+  late String? _paidBy = _original?.paidBy;
   bool _saving = false;
   Map<String, String> _fieldErrors = const {};
 
   String get _id => widget.householdId;
+
+  Expense? get _original => widget.expense;
+
+  /// Si la API va a recalcular el reparto con la situación actual del hogar.
+  bool get _splitWillChange {
+    final original = _original;
+    return original != null &&
+        (Money.parseInput(_amount.text) != original.amount || _date != original.date || _paidBy != original.paidBy);
+  }
 
   @override
   void dispose() {
@@ -43,11 +76,14 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
   }
 
   Future<void> _pickDate() async {
+    final first = DateTime(2000);
+    final last = Dates.today().add(const Duration(days: 365));
     final picked = await showDatePicker(
       context: context,
       initialDate: _date,
-      firstDate: DateTime(2000),
-      lastDate: Dates.today().add(const Duration(days: 365)),
+      // Un gasto editado puede tener una fecha fuera del rango habitual.
+      firstDate: _date.isBefore(first) ? _date : first,
+      lastDate: _date.isAfter(last) ? _date : last,
     );
     if (picked != null) {
       setState(() => _date = picked);
@@ -61,18 +97,18 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
     }
     setState(() => _saving = true);
     try {
-      final expense = await ref
-          .read(expensesRepositoryProvider)
-          .create(
-            _id,
-            NewExpense(
-              amount: Money.parseInput(_amount.text)!,
-              description: _description.text,
-              category: _category,
-              date: _date,
-              paidBy: paidBy,
-            ),
-          );
+      final data = NewExpense(
+        amount: Money.parseInput(_amount.text)!,
+        description: _description.text,
+        category: _category,
+        date: _date,
+        paidBy: paidBy == _original?.paidBy ? null : paidBy,
+      );
+      final repository = ref.read(expensesRepositoryProvider);
+      final original = _original;
+      final expense = original == null
+          ? await repository.create(_id, data)
+          : await repository.update(_id, original.id, data);
       ref
         ..invalidate(expensesProvider(_id))
         ..invalidate(balancesProvider(_id))
@@ -115,7 +151,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
         : _paidBy ?? (list.any((m) => m.userId == me) ? me : list.first.userId)!;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Nuevo gasto')),
+      appBar: AppBar(title: Text(_original == null ? 'Nuevo gasto' : 'Editar gasto')),
       // Fijo abajo: siempre visible, aunque el formulario no quepa en pantalla.
       bottomNavigationBar: paidBy == null
           ? null
@@ -130,7 +166,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                     icon: _saving
                         ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
                         : const Icon(Icons.check),
-                    label: const Text('Guardar gasto'),
+                    label: Text(_original == null ? 'Guardar gasto' : 'Guardar cambios'),
                   ),
                 ),
               ),
@@ -149,7 +185,8 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                   TextFormField(
                     key: const Key('amount'),
                     controller: _amount,
-                    autofocus: true,
+                    autofocus: _original == null,
+                    onChanged: _original == null ? null : (_) => setState(() {}),
                     style: theme.textTheme.headlineMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
                     decoration: InputDecoration(
                       labelText: 'Importe',
@@ -206,6 +243,15 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                           showCheckmark: false,
                           onSelected: (_) => setState(() => _paidBy = m.userId),
                         ),
+                      // Quien pagó ya no está en el hogar: se puede dejar, pero no elegir en un gasto nuevo.
+                      if (_original case final original? when list.every((m) => m.userId != original.paidBy))
+                        ChoiceChip(
+                          avatar: MemberAvatar(id: original.paidBy, name: 'Ex-miembro', radius: 12),
+                          label: const Text('Ex-miembro'),
+                          selected: paidBy == original.paidBy,
+                          showCheckmark: false,
+                          onSelected: (_) => setState(() => _paidBy = original.paidBy),
+                        ),
                     ],
                   ),
                   if (_fieldErrors['paidBy'] case final error?)
@@ -227,6 +273,25 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                       onTap: _pickDate,
                     ),
                   ),
+                  if (_splitWillChange)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 16, 4, 0),
+                      child: Row(
+                        children: [
+                          Icon(Icons.info_outline, size: 20, color: theme.colorScheme.onSurfaceVariant),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              proportional
+                                  ? 'El reparto se volverá a calcular con los miembros y los ingresos actuales.'
+                                  : 'El reparto se volverá a calcular entre los miembros actuales.',
+                              key: const Key('splitWillChange'),
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                 ],
               ),
             ),
