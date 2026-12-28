@@ -152,12 +152,12 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
 
     return Scaffold(
       appBar: AppBar(title: Text(_original == null ? 'Nuevo gasto' : 'Editar gasto')),
-      // Fijo abajo: siempre visible, aunque el formulario no quepa en pantalla.
+      // Fijo abajo y por encima del teclado: el numérico de iOS no tiene tecla para cerrarse y lo taparía.
       bottomNavigationBar: paidBy == null
           ? null
           : SafeArea(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                padding: EdgeInsets.fromLTRB(16, 8, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
                 child: ContentWidth(
                   child: FilledButton.icon(
                     key: const Key('save'),
@@ -180,6 +180,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
             key: _form,
             child: ContentWidth(
               child: ListView(
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                 children: [
                   TextFormField(

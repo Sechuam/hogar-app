@@ -80,6 +80,24 @@ void main() {
       );
   });
 
+  testWidgets('con el teclado abierto se puede guardar', (tester) async {
+    tester.view
+      ..physicalSize = const Size(390, 844)
+      ..devicePixelRatio = 1
+      ..viewInsets = const FakeViewPadding(bottom: 300);
+    addTearDown(tester.view.reset);
+    api.on('POST /api/households/$h/expenses', (r) => FakeResponse(201, created(r.data as Map)));
+    await pumpForm(tester);
+    await tester.enterText(find.byKey(const Key('amount')), '10');
+    await tester.enterText(find.byKey(const Key('description')), 'Luz');
+    await tester.pumpAndSettle();
+
+    expect(tester.getBottomLeft(find.byKey(const Key('save'))).dy, lessThanOrEqualTo(844 - 300));
+    await tester.tap(find.byKey(const Key('save')));
+    await tester.pumpAndSettle();
+    expect(api.sent('POST /api/households/$h/expenses'), hasLength(1));
+  });
+
   testWidgets('no envía importes no válidos ni descripciones vacías', (tester) async {
     await pumpForm(tester);
 
