@@ -13,6 +13,11 @@ class HogarApp extends ConsumerWidget {
     return MaterialApp.router(
       title: 'Hogar',
       debugShowCheckedModeBanner: false,
+      // La app solo está en español: calendarios, menús y lectores de pantalla también, sea cual sea el
+      // idioma del dispositivo. En iOS hace falta además `CFBundleLocalizations` (Info.plist).
+      locale: const Locale('es'),
+      supportedLocales: const [Locale('es')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: ref.watch(themeModeProvider),
