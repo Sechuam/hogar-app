@@ -28,6 +28,9 @@ class HouseTask {
     required this.dueDate,
     required this.done,
     required this.overdue,
+    required this.createdBy,
+    this.description,
+    this.rotation = const [],
   });
 
   factory HouseTask.fromJson(Json json) => HouseTask(
@@ -38,6 +41,9 @@ class HouseTask {
     dueDate: Dates.fromApiOrNull(json['dueDate']),
     done: json['status'] == 'DONE',
     overdue: json['overdue'] as bool? ?? false,
+    createdBy: json['createdBy'] as String?,
+    description: json['description'] as String?,
+    rotation: (json['rotation'] as List? ?? const []).cast<String>(),
   );
 
   final String id;
@@ -47,21 +53,39 @@ class HouseTask {
   final DateTime? dueDate;
   final bool done;
   final bool overdue;
+  final String? createdBy;
+  final String? description;
+
+  /// Orden en que se turnan; vacía = sin turnos. Puede incluir a quien ya no está en el hogar.
+  final List<String> rotation;
 }
 
+/// Datos de una tarea nueva o editada. Al editar, la API reemplaza la tarea entera: lo que no se envíe
+/// (notas, turnos) se pierde.
 class NewTask {
-  const NewTask({required this.title, required this.recurrence, this.dueDate, this.assigneeId});
+  const NewTask({
+    required this.title,
+    required this.recurrence,
+    this.dueDate,
+    this.assigneeId,
+    this.description,
+    this.rotation = const [],
+  });
 
   final String title;
   final Recurrence recurrence;
   final DateTime? dueDate;
   final String? assigneeId;
+  final String? description;
+  final List<String> rotation;
 
   Json toJson() => {
     'title': title.trim(),
     'recurrence': recurrence.api,
     if (dueDate != null) 'dueDate': Dates.toApi(dueDate!),
-    if (assigneeId != null) 'assigneeId': assigneeId,
+    'assigneeId': ?assigneeId,
+    if ((description ?? '').trim().isNotEmpty) 'description': description!.trim(),
+    if (rotation.isNotEmpty) 'rotation': rotation,
   };
 }
 
@@ -79,6 +103,12 @@ class TasksRepository {
 
   Future<HouseTask> create(String householdId, NewTask task) async =>
       HouseTask.fromJson(await _api.post('/api/households/$householdId/tasks', body: task.toJson()) as Json);
+
+  Future<HouseTask> update(String householdId, String taskId, NewTask task) async =>
+      HouseTask.fromJson(await _api.put('/api/households/$householdId/tasks/$taskId', body: task.toJson()) as Json);
+
+  /// Solo quien la creó o un propietario del hogar. Borra también su histórico.
+  Future<void> delete(String householdId, String taskId) => _api.delete('/api/households/$householdId/tasks/$taskId');
 
   /// Envía la fecha que el usuario vio: si otro la completó antes, la API responde 409 en vez de
   /// completar la siguiente repetición sin querer.

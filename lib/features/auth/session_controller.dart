@@ -39,6 +39,12 @@ class SessionController extends AsyncNotifier<User?> {
     _forget();
   }
 
+  Future<void> changeName(String displayName) async {
+    _set(await _auth.changeName(displayName));
+    // Las listas de miembros en memoria llevan el nombre anterior.
+    ref.read(sessionCacheProvider).clear();
+  }
+
   /// Vuelve a leer el perfil (p. ej. tras verificar el email).
   Future<void> reload() async => _set(await _auth.me());
 

@@ -11,6 +11,7 @@ import '../features/auth/presentation/reset_password_screen.dart';
 import '../features/auth/presentation/splash_screen.dart';
 import '../features/auth/presentation/verify_email_screen.dart';
 import '../features/auth/session_controller.dart';
+import '../features/balances/presentation/settlements_screen.dart';
 import '../features/expenses/presentation/expense_form_screen.dart';
 import '../features/households/presentation/household_screen.dart';
 import '../features/households/presentation/households_screen.dart';
@@ -58,6 +59,10 @@ final routerProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: 'incomes',
                 builder: (context, state) => IncomesScreen(householdId: state.pathParameters['id']!),
+              ),
+              GoRoute(
+                path: 'settlements',
+                builder: (context, state) => SettlementsScreen(householdId: state.pathParameters['id']!),
               ),
               GoRoute(
                 path: 'expenses/new',

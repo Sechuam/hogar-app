@@ -123,3 +123,12 @@ borrar una cuenta con Apple se pide una autorización nueva, que la API usa para
 **Apple solo en iOS**, donde es obligatorio y nativo: en Android y web necesitaría una redirección propia y
 cargar un script de Apple. Quien se registró con Apple puede crear una contraseña desde "¿Has olvidado tu
 contraseña?" y entrar con su email en cualquier sitio, también si usa "Ocultar mi correo".
+
+## A-015 · Editar tareas y pagos sin perder datos — Aceptada
+**Contexto:** la API reemplaza la tarea entera al editarla y no permite editar pagos.
+**Decisión:** la misma hoja sirve para crear y editar una tarea, y reenvía siempre notas y turnos: lo que no se
+envía se borra. Quien ya no está en el hogar se cae de los turnos, porque la API no lo admite. Pulsar una tarea la
+abre y solo el círculo la completa; antes la completaba cualquier toque, y no había dónde editarla. Un pago
+equivocado se anula y se apunta de nuevo, que es lo que permite la API: deja claro que cambian los saldos.
+Las acciones que el usuario no puede hacer (según su rol y quién creó cada cosa) no se muestran, pero quien
+decide es siempre la API.

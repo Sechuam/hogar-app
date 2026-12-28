@@ -37,6 +37,27 @@ class AccountScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _changeName(BuildContext context, WidgetRef ref, User user) async {
+    final name = await askText(
+      context,
+      title: 'Tu nombre',
+      label: 'Nombre',
+      action: 'Guardar',
+      initial: user.displayName,
+      maxLength: 100,
+    );
+    if (name == null || name == user.displayName || !context.mounted) {
+      return;
+    }
+    try {
+      await ref.read(sessionProvider.notifier).changeName(name);
+    } catch (e) {
+      if (context.mounted) {
+        showError(context, e);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(sessionProvider).value;
@@ -77,6 +98,13 @@ class AccountScreen extends ConsumerWidget {
                         Text(user.email, style: TextStyle(color: scheme.onPrimaryContainer)),
                       ],
                     ),
+                  ),
+                  IconButton(
+                    key: const Key('changeName'),
+                    tooltip: 'Cambiar mi nombre',
+                    color: scheme.onPrimaryContainer,
+                    onPressed: () => _changeName(context, ref, user),
+                    icon: const Icon(Icons.edit_outlined),
                   ),
                 ],
               ),

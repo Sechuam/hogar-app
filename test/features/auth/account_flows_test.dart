@@ -361,6 +361,21 @@ void main() {
     expect(api.sent('POST /api/auth/password/forgot').single.data, {'email': 'ana@hogar.test'});
   });
 
+  testWidgets('cambiar mi nombre lo actualiza en la cuenta', (tester) async {
+    start();
+    api.on('PATCH /api/users/me', (r) => FakeResponse(200, {...api.me, ...(r.data as Map)}));
+    await pumpApp(tester, '/account');
+
+    await tester.tap(find.byKey(const Key('changeName')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('prompt')), ' Ana García ');
+    await tester.tap(find.text('Guardar'));
+    await tester.pumpAndSettle();
+
+    expect(api.sent('PATCH /api/users/me').single.data, {'displayName': 'Ana García'});
+    expect(find.text('Ana García'), findsOneWidget);
+  });
+
   testWidgets('quien entra después no ve ni un instante los hogares del anterior', (tester) async {
     start();
     api.on('POST /api/auth/logout', (_) => const FakeResponse(204));

@@ -96,6 +96,9 @@ class AuthRepository {
 
   Future<User> me() async => User.fromJson(await _api.get('/api/users/me') as Json);
 
+  Future<User> changeName(String displayName) async =>
+      User.fromJson(await _api.patch('/api/users/me', body: {'displayName': displayName}) as Json);
+
   /// Revoca el refresh token en el servidor (si se puede) y borra los tokens locales.
   Future<void> logout() async {
     final refreshToken = await _api.storedRefreshToken();

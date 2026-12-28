@@ -7,6 +7,7 @@ import '../../../core/ui/charts.dart';
 import '../../../core/ui/dates.dart';
 import '../../../core/ui/motion.dart';
 import '../../../core/ui/widgets.dart';
+import '../../auth/session_controller.dart';
 import '../../households/data/households_repository.dart';
 import '../../households/presentation/household_screen.dart';
 import '../data/tasks_repository.dart';
@@ -113,6 +114,7 @@ class TasksTab extends ConsumerWidget {
                                     task: task,
                                     members: members,
                                     onComplete: () => _complete(context, ref, task),
+                                    onOpen: () => editTask(context, ref, householdId, task),
                                   ),
                                 ],
                               ],
@@ -191,14 +193,62 @@ Future<void> createTask(BuildContext context, WidgetRef ref, String householdId)
   }
 }
 
+/// Hoja para editar o borrar una tarea.
+Future<void> editTask(BuildContext context, WidgetRef ref, String householdId, HouseTask task) async {
+  final members = ref.read(membersProvider(householdId)).value ?? const <Member>[];
+  final me = ref.read(sessionProvider).value?.id;
+  final isOwner = members.any((m) => m.userId == me && m.role == 'OWNER');
+  final result = await showModalBottomSheet<Object>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (context) => _TaskForm(members: members, task: task, canDelete: isOwner || task.createdBy == me),
+  );
+  if (result == null || !context.mounted) {
+    return;
+  }
+  final repository = ref.read(tasksRepositoryProvider);
+  try {
+    if (result is NewTask) {
+      await repository.update(householdId, task.id, result);
+    } else {
+      final ok = await confirm(
+        context,
+        title: 'Borrar tarea',
+        message: task.recurrence == Recurrence.none
+            ? '¿Borrar "${task.title}"?'
+            : '¿Borrar "${task.title}"? No se volverá a repetir.',
+        confirmLabel: 'Borrar',
+      );
+      if (!ok) {
+        return;
+      }
+      await repository.delete(householdId, task.id);
+    }
+  } catch (e) {
+    if (context.mounted) {
+      showError(context, e);
+    }
+  } finally {
+    ref.invalidate(pendingTasksProvider(householdId));
+  }
+}
+
 /// Tarea pendiente. Al marcarla se ve hecha (tic y tachado) un instante y luego se completa: el
 /// retraso lo marca la propia animación, no un temporizador.
 class _TaskTile extends StatefulWidget {
-  const _TaskTile({super.key, required this.task, required this.members, required this.onComplete});
+  const _TaskTile({
+    super.key,
+    required this.task,
+    required this.members,
+    required this.onComplete,
+    required this.onOpen,
+  });
 
   final HouseTask task;
   final List<Member> members;
   final VoidCallback onComplete;
+  final VoidCallback onOpen;
 
   @override
   State<_TaskTile> createState() => _TaskTileState();
@@ -245,6 +295,7 @@ class _TaskTileState extends State<_TaskTile> with SingleTickerProviderStateMixi
     final details = [
       if (task.dueDate != null) Dates.shortDay(task.dueDate!),
       if (task.recurrence != Recurrence.none) task.recurrence.label.toLowerCase(),
+      if (task.rotation.isNotEmpty) 'por turnos',
     ];
     return AnimatedBuilder(
       animation: _done,
@@ -256,6 +307,7 @@ class _TaskTileState extends State<_TaskTile> with SingleTickerProviderStateMixi
           opacity: fade,
           child: ListTile(
             leading: Checkbox(
+              semanticLabel: 'Marcar como hecha: ${task.title}',
               value: checked,
               shape: const CircleBorder(),
               side: BorderSide(color: task.overdue ? scheme.error : scheme.outline, width: 2),
@@ -269,7 +321,7 @@ class _TaskTileState extends State<_TaskTile> with SingleTickerProviderStateMixi
             trailing: assignee == null
                 ? null
                 : MemberAvatar(id: assignee, name: memberName(members, assignee), radius: 16),
-            onTap: _check,
+            onTap: widget.onOpen,
           ),
         );
       },
@@ -299,10 +351,17 @@ class _TaskTileState extends State<_TaskTile> with SingleTickerProviderStateMixi
   }
 }
 
+/// Resultado de la hoja cuando se pide borrar (al guardar devuelve un [NewTask]).
+const _deleteTask = 'delete';
+
 class _TaskForm extends StatefulWidget {
-  const _TaskForm({required this.members});
+  const _TaskForm({required this.members, this.task, this.canDelete = false});
 
   final List<Member> members;
+
+  /// Tarea que se edita; `null` al crear.
+  final HouseTask? task;
+  final bool canDelete;
 
   @override
   State<_TaskForm> createState() => _TaskFormState();
@@ -310,25 +369,62 @@ class _TaskForm extends StatefulWidget {
 
 class _TaskFormState extends State<_TaskForm> {
   final _form = GlobalKey<FormState>();
-  final _title = TextEditingController();
-  Recurrence _recurrence = Recurrence.weekly;
-  DateTime? _dueDate = Dates.today();
-  String? _assignee;
+  late final _title = TextEditingController(text: widget.task?.title);
+  late final _notes = TextEditingController(text: widget.task?.description);
+  late Recurrence _recurrence = widget.task?.recurrence ?? Recurrence.weekly;
+  late DateTime? _dueDate = widget.task == null ? Dates.today() : widget.task!.dueDate;
+  late String? _assignee = _isMember(widget.task?.assigneeId) ? widget.task!.assigneeId : null;
+
+  /// Quiénes se turnan, en orden. Quien ya no está en el hogar se cae de la lista: la API no lo admite.
+  late final List<String> _rotation = [...?widget.task?.rotation.where(_isMember)];
+  late bool _turns = _rotation.length >= 2;
+
+  bool get _recurring => _recurrence != Recurrence.none;
+
+  bool _isMember(String? userId) => widget.members.any((m) => m.userId == userId);
 
   @override
   void dispose() {
     _title.dispose();
+    _notes.dispose();
     super.dispose();
   }
 
   void _submit() {
-    if (_form.currentState!.validate()) {
-      Navigator.pop(
-        context,
-        NewTask(title: _title.text, recurrence: _recurrence, dueDate: _dueDate, assigneeId: _assignee),
-      );
+    final turns = _turns && _recurring;
+    if (!_form.currentState!.validate() || (turns && _rotation.length < 2)) {
+      return;
     }
+    Navigator.pop(
+      context,
+      NewTask(
+        title: _title.text,
+        recurrence: _recurrence,
+        dueDate: _dueDate,
+        // Por turnos, a quien le toca ahora sigue tocándole; si no está en la lista, empieza el primero.
+        assigneeId: turns && !_rotation.contains(_assignee) ? null : _assignee,
+        description: _notes.text,
+        rotation: turns ? _rotation : const [],
+      ),
+    );
   }
+
+  void _setRecurrence(Recurrence recurrence) => setState(() {
+    _recurrence = recurrence;
+    if (_recurring) {
+      // Una tarea que se repite necesita una fecha de partida.
+      _dueDate ??= Dates.today();
+    }
+  });
+
+  void _setTurns() => setState(() {
+    _turns = true;
+    if (_rotation.length < 2) {
+      _rotation
+        ..clear()
+        ..addAll(widget.members.map((m) => m.userId));
+    }
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -342,13 +438,15 @@ class _TaskFormState extends State<_TaskForm> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Nueva tarea', style: theme.textTheme.titleLarge),
+            Text(widget.task == null ? 'Nueva tarea' : 'Editar tarea', style: theme.textTheme.titleLarge),
             const SizedBox(height: 16),
             TextFormField(
               key: const Key('taskTitle'),
               controller: _title,
-              autofocus: true,
+              autofocus: widget.task == null,
+              maxLength: 100,
               decoration: const InputDecoration(
+                counterText: '',
                 labelText: 'Qué hay que hacer',
                 hintText: 'Sacar la basura, limpiar el baño…',
                 prefixIcon: Icon(Icons.task_alt),
@@ -358,6 +456,20 @@ class _TaskFormState extends State<_TaskForm> {
               onFieldSubmitted: (_) => _submit(),
               validator: (v) => (v ?? '').trim().isEmpty ? 'Escribe la tarea' : null,
             ),
+            const SizedBox(height: 12),
+            TextFormField(
+              key: const Key('taskNotes'),
+              controller: _notes,
+              maxLength: 1000,
+              minLines: 1,
+              maxLines: 4,
+              decoration: const InputDecoration(
+                counterText: '',
+                labelText: 'Notas (opcional)',
+                prefixIcon: Icon(Icons.notes),
+              ),
+              textCapitalization: TextCapitalization.sentences,
+            ),
             FormBlock(
               label: 'Se repite',
               child: Wrap(
@@ -366,11 +478,7 @@ class _TaskFormState extends State<_TaskForm> {
                 runSpacing: 8,
                 children: [
                   for (final r in Recurrence.values)
-                    ChoiceChip(
-                      label: Text(r.label),
-                      selected: _recurrence == r,
-                      onSelected: (_) => setState(() => _recurrence = r),
-                    ),
+                    ChoiceChip(label: Text(r.label), selected: _recurrence == r, onSelected: (_) => _setRecurrence(r)),
                 ],
               ),
             ),
@@ -384,27 +492,73 @@ class _TaskFormState extends State<_TaskForm> {
                   ChoiceChip(
                     avatar: const Icon(Icons.groups_outlined),
                     label: const Text('Cualquiera'),
-                    selected: _assignee == null,
+                    selected: !(_turns && _recurring) && _assignee == null,
                     showCheckmark: false,
-                    onSelected: (_) => setState(() => _assignee = null),
+                    onSelected: (_) => setState(() {
+                      _turns = false;
+                      _assignee = null;
+                    }),
                   ),
+                  if (_recurring && widget.members.length >= 2)
+                    ChoiceChip(
+                      key: const Key('taskTurns'),
+                      avatar: const Icon(Icons.sync),
+                      label: const Text('Por turnos'),
+                      selected: _turns,
+                      showCheckmark: false,
+                      onSelected: (_) => _setTurns(),
+                    ),
                   for (final m in widget.members)
                     ChoiceChip(
                       avatar: MemberAvatar(id: m.userId, name: m.displayName, radius: 12),
                       label: Text(m.displayName),
-                      selected: _assignee == m.userId,
+                      selected: !(_turns && _recurring) && _assignee == m.userId,
                       showCheckmark: false,
-                      onSelected: (_) => setState(() => _assignee = m.userId),
+                      onSelected: (_) => setState(() {
+                        _turns = false;
+                        _assignee = m.userId;
+                      }),
                     ),
                 ],
               ),
             ),
+            if (_turns && _recurring)
+              FormBlock(
+                label: 'Se turnan, en este orden',
+                error: _rotation.length < 2 ? 'Elige al menos a dos personas' : null,
+                child: Wrap(
+                  key: const Key('taskRotation'),
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    // Primero los elegidos, en su orden; añadir a alguien lo pone el último.
+                    for (final (i, id) in _rotation.indexed)
+                      FilterChip(
+                        label: Text('${i + 1}. ${memberName(widget.members, id)}'),
+                        selected: true,
+                        showCheckmark: false,
+                        onSelected: (_) => setState(() => _rotation.remove(id)),
+                      ),
+                    for (final m in widget.members)
+                      if (!_rotation.contains(m.userId))
+                        FilterChip(
+                          label: Text(m.displayName),
+                          selected: false,
+                          onSelected: (_) => setState(() => _rotation.add(m.userId)),
+                        ),
+                  ],
+                ),
+              ),
             FormBlock(
-              label: _recurrence == Recurrence.none ? 'Para cuándo' : 'Primera vez',
+              label: !_recurring
+                  ? 'Para cuándo'
+                  : widget.task == null
+                  ? 'Primera vez'
+                  : 'Próxima vez',
               child: DateCard(
                 date: _dueDate,
                 onChanged: (d) => setState(() => _dueDate = d),
-                onClear: () => setState(() => _dueDate = null),
+                onClear: _recurring ? null : () => setState(() => _dueDate = null),
                 firstDate: Dates.today().subtract(const Duration(days: 365)),
                 lastDate: Dates.today().add(const Duration(days: 365 * 5)),
               ),
@@ -414,8 +568,18 @@ class _TaskFormState extends State<_TaskForm> {
               key: const Key('taskSave'),
               onPressed: _submit,
               icon: const Icon(Icons.check),
-              label: const Text('Crear tarea'),
+              label: Text(widget.task == null ? 'Crear tarea' : 'Guardar cambios'),
             ),
+            if (widget.canDelete) ...[
+              const SizedBox(height: 8),
+              TextButton.icon(
+                key: const Key('taskDelete'),
+                style: TextButton.styleFrom(foregroundColor: theme.colorScheme.error),
+                onPressed: () => Navigator.pop(context, _deleteTask),
+                icon: const Icon(Icons.delete_outline),
+                label: const Text('Borrar tarea'),
+              ),
+            ],
           ],
         ),
       ),
